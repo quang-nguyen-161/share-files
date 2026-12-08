@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Files</title>
+  <!-- Needed when there is no server to send security headers (GitHub Pages). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+
+  <!-- First-run setup -->
+  <section id="setup" class="setup" hidden>
+    <button class="btn theme-btn setup-theme" type="button"></button>
+    <div class="card">
+      <h1>Connect to GitHub</h1>
+
+      <div id="stepToken" hidden>
+        <p>Your files will be stored in a GitHub repository. Every change is saved as a new version.</p>
+        <ol class="steps">
+          <li><a id="tokenLink" target="_blank" rel="noopener"
+                 href="https://github.com/settings/tokens/new?scopes=repo&description=My%20Files">Create an access token on GitHub</a>
+              (the <b>repo</b> permission is already ticked), then press <b>Generate token</b>.</li>
+          <li>Copy the token and paste it here.</li>
+        </ol>
+        <form id="tokenForm">
+          <label for="tokenInput">Access token</label>
+          <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" required>
+          <div class="row">
+            <button class="btn primary" type="submit">Connect</button>
+            <button class="btn" type="button" id="setupCancel" hidden>Back to the files</button>
+          </div>
+        </form>
+        <p class="note" id="tokenNote">The token is saved only in <code>config.json</code> on this computer.</p>
+      </div>
+
+      <div id="stepRepo" hidden>
+        <p>Signed in as <b id="setupLogin"></b>. Where should your files go?</p>
+        <form id="repoForm">
+          <label class="choice"><input type="radio" name="mode" value="create" checked> Create a new repository</label>
+          <div id="createFields" class="indent">
+            <label for="repoName">Name</label>
+            <input id="repoName" type="text" value="my-files" maxlength="100" spellcheck="false">
+            <label class="choice"><input id="repoPrivate" type="checkbox" checked> Private (only you and people you invite can see it)</label>
+          </div>
+          <label class="choice"><input type="radio" name="mode" value="existing"> Use an existing repository</label>
+          <div id="existingFields" class="indent" hidden>
+            <select id="repoSelect"></select>
+          </div>
+          <div class="row">
+            <button class="btn primary" type="submit">Continue</button>
+            <button class="btn" type="button" id="setupBack">Use a different token</button>
+          </div>
+        </form>
+      </div>
+
+      <p id="setupError" class="error" role="alert" hidden></p>
+    </div>
+  </section>
+
+  <!-- File manager -->
+  <div id="app" hidden>
+    <header class="top">
+      <div class="brand">My Files</div>
+      <a id="repoLink" class="repo" target="_blank" rel="noopener" title="Open this repository on GitHub"></a>
+      <span class="grow"></span>
+      <button class="btn theme-btn" type="button"></button>
+      <button class="btn" id="activityBtn" type="button">Activity</button>
+      <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
+    </header>
+
+    <main>
+      <nav id="crumbs" class="crumbs" aria-label="Folder path"></nav>
+
+      <div class="toolbar">
+        <button class="btn primary" id="uploadBtn" type="button">Upload</button>
+        <button class="btn" id="uploadDirBtn" type="button">Folder upload</button>
+        <button class="btn" id="mkdirBtn" type="button">New folder</button>
+        <button class="btn danger" id="deleteSelBtn" type="button" hidden>Delete selected</button>
+        <span class="grow"></span>
+        <label class="sortbox">Sort
+          <select id="sortSel" aria-label="Sort by">
+            <option value="name">Name</option>
+            <option value="type">Type</option>
+            <option value="date">Date</option>
+            <option value="size">Size</option>
+            <option value="commit">Recent commit</option>
+          </select>
+        </label>
+        <button class="icon" id="sortDir" type="button"></button>
+        <input id="filter" type="search" placeholder="Filter" aria-label="Filter this folder">
+      </div>
+
+      <table class="files">
+        <thead>
+          <tr>
+            <th class="c-check"><input type="checkbox" id="checkAll" aria-label="Select all"></th>
+            <th class="c-name"><button type="button" class="sort" data-sort="name">Name</button></th>
+            <th class="c-msg">Last commit</th>
+            <th class="c-date"><button type="button" class="sort" data-sort="date">Date</button></th>
+            <th class="c-size"><button type="button" class="sort" data-sort="size">Size</button></th>
+            <th class="c-act"></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="empty" hidden></p>
+      <p id="status" class="status"></p>
+    </main>
+  </div>
+
+  <input type="file" id="pickFiles" multiple hidden>
+  <input type="file" id="pickDir" webkitdirectory hidden>
+
+  <aside id="uploads" class="uploads" hidden>
+    <div class="uploads-head">
+      <b id="uploadsTitle">Uploads</b>
+      <button class="icon" id="uploadsClose" type="button" title="Close" aria-label="Close uploads">&times;</button>
+    </div>
+    <ul id="uploadsList"></ul>
+  </aside>
+
+  <div id="dropOverlay" class="drop" hidden><div>Drop to upload</div></div>
+
+  <div id="viewer" class="viewer" hidden>
+    <button class="icon viewer-close" id="viewerClose" type="button" aria-label="Close preview">&times;</button>
+    <div id="viewerBody"></div>
+  </div>
+
+  <dialog id="dlg" class="dlg"></dialog>
+  <dialog id="panel" class="panel"></dialog>
+  <dialog id="code" class="code"></dialog>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="highlight.js"></script>
+  <script src="icons.js"></script>
+  <script src="diff.js"></script>
+  <script src="static-backend.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
