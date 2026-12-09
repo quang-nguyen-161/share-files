@@ -1,8 +1,8 @@
 # Usage: python compare.py sqrt log.bin
-# log.bin holds framed records sent by the device:
-#   MAGIC (4 bytes) | index (uint32, little-endian) | value (double, little-endian)
-# Records are matched to the reference by index, so lost or broken records
-# show up as "missing" instead of shifting every following comparison.
+# log.bin holds 12-byte records sent by the device:
+#   index (uint32, little-endian) | value (double, little-endian)
+# Records are matched to the reference by index, so a lost record shows up
+# as "missing" instead of shifting every following comparison.
 # Cases where both result and reference are NaN are skipped (counted as a match).
 import math
 import statistics
@@ -11,28 +11,24 @@ import sys
 
 from calc_single import read
 
-MAGIC = b"\xA5\x5A\xC3\x3C"              # start-of-record marker, must match the firmware
 VALUE_FMT = "d"                          # "d" = 8-byte double, use "f" if the device sends float
-RECORD_SIZE = len(MAGIC) + struct.calcsize("<I" + VALUE_FMT)
+RECORD_FMT = "<I" + VALUE_FMT            # index uint32 + value, no padding
+RECORD_SIZE = struct.calcsize(RECORD_FMT)
 
 
-def read_records(path):
-    """Return ({index: value}, number of broken records) from a framed log."""
+def read_records(path, count):
+    """Return ({index: value}, number of records with an index outside 0..count-1)."""
     with open(path, "rb") as f:
         data = f.read()
+    n = len(data) // RECORD_SIZE * RECORD_SIZE   # drop a trailing partial record
     values = {}
-    broken = 0
-    pos = data.find(MAGIC)
-    while pos != -1:
-        nxt = data.find(MAGIC, pos + len(MAGIC))
-        end = len(data) if nxt == -1 else nxt
-        if end - pos == RECORD_SIZE:     # exact length: record arrived intact
-            index, value = struct.unpack_from("<I" + VALUE_FMT, data, pos + len(MAGIC))
+    invalid = 0
+    for index, value in struct.iter_unpack(RECORD_FMT, data[:n]):
+        if index < count:
             values[index] = value
-        else:                            # bytes lost or extra inside this record
-            broken += 1
-        pos = nxt
-    return values, broken
+        else:
+            invalid += 1                         # garbage index: the stream is misaligned
+    return values, invalid
 
 
 def bits(x):
@@ -54,12 +50,12 @@ def ulp_note(got, ref):
 
 
 op, log = sys.argv[1], sys.argv[2]
-got, broken = read_records(log)
 ref = read("ref_%s.bin" % op)
+got, invalid = read_records(log, len(ref))
 
 different = 0
 nan_skipped = 0      # both NaN, ignored regardless of bit pattern
-missing = []         # reference indexes with no valid record from the device
+missing = []         # reference indexes with no record from the device
 errors = []          # ULP distance of every compared number, 0 when exact
 for i, r in enumerate(ref):
     if i not in got:
@@ -75,8 +71,8 @@ for i, r in enumerate(ref):
         different += 1
         print("case %d: expected %016X got %016X ULP %s" % (i, bits(r), bits(g), ulp_note(g, r)))
 
-print("expected %d values, received %d valid records, %d broken records"
-      % (len(ref), len(got), broken))
+print("expected %d values, received %d records, %d with invalid index"
+      % (len(ref), len(got), invalid))
 if missing:
     print("missing %d cases, first ones: %s" % (len(missing), missing[:20]))
 print("errors: %d (%d both-NaN cases skipped)" % (different, nan_skipped))
@@ -85,4 +81,4 @@ if errors:
     print("  average   %.6g" % statistics.fmean(errors))
     print("  deviation %.6g" % statistics.pstdev(errors))
     print("  maximum   %d" % max(errors))
-print("PASS" if not missing and not different else "FAIL")
+print("PASS" if not missing and not invalid and not different else "FAIL")
