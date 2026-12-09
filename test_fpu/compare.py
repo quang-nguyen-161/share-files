@@ -31,9 +31,13 @@ different = 0
 nan_match = 0        # both NaN, counted as correct
  
 errors = []          # ULP distance of every compared number, 0 when exact
+worst = None         # (ulp, case, got, ref) of the largest ULP error
 for i, (g, r) in enumerate(zip(got, ref)):
     if not (math.isnan(g) or math.isnan(r)):
-        errors.append(abs(ordered(g) - ordered(r)))
+        ulp = abs(ordered(g) - ordered(r))
+        errors.append(ulp)
+        if worst is None or ulp > worst[0]:
+            worst = (ulp, i, g, r)       # keep the first case on a tie
     if math.isnan(g) and math.isnan(r):
         nan_match += 1       # any NaN matches any NaN
     elif bits(g) != bits(r):
@@ -46,4 +50,8 @@ if errors:
     print("  average   %.6g" % statistics.fmean(errors))
     print("  deviation %.6g" % statistics.pstdev(errors))
     print("  maximum   %d" % max(errors))
+    ulp, i, g, r = worst
+    print("  worst case %d:" % i)
+    print("    ref   %.17g (%016X)" % (r, bits(r)))
+    print("    value %.17g (%016X)" % (g, bits(g)))
 print("PASS" if len(got) == len(ref) and not different else "FAIL")
