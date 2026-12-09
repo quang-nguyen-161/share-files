@@ -10,15 +10,9 @@ def read(path):
 
 
 def sincospi(x):
-    """Return (sin(pi*x), cos(pi*x)), accurate also for large x."""
-    r = math.fmod(x, 2.0)                # exact
-    q = round(r * 2.0)                   # nearest quadrant
-    t = math.pi * (r - q * 0.5)
-    s, c = math.sin(t), math.cos(t)
-    s, c = [(s, c), (c, -s), (-s, -c), (-c, s)][q % 4]
-    if x.is_integer():
-        s = math.copysign(0.0, x)        # exact zero with the sign of x
-    return s, c + 0.0                    # + 0.0 turns -0.0 into 0.0
+    """Return (sin(pi*x), cos(pi*x)) computed the plain way."""
+    t = math.pi * x                      # one rounding here, error grows with |x|
+    return math.sin(t), math.cos(t)
 
 
 if __name__ == "__main__":
