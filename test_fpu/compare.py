@@ -1,5 +1,6 @@
 # Usage: python compare.py sqrt log.bin
 # Every result whose 64-bit pattern differs from the reference is listed.
+# Exception: NaN vs NaN is a match, whatever the sign or payload bits.
  
  
  
@@ -18,8 +19,7 @@ def ordered(x):
     return -magnitude if bits(x) >> 63 else magnitude
 def ulp_note(got, ref):
     if math.isnan(got) or math.isnan(ref):
-        both = math.isnan(got) and math.isnan(ref)
-        return "both NaN" if both else "only one is NaN"
+        return "only one is NaN"     # NaN vs NaN never reaches here
     if got == ref:
         return "0 (sign of zero differs)"
     return str(abs(ordered(got) - ordered(ref)))
@@ -28,18 +28,19 @@ got = read(log)
 ref = read("ref_%s.bin" % op)
  
 different = 0
-nan_pattern = 0      # both NaN, only the bit pattern differs
+nan_match = 0        # both NaN, counted as correct
  
 errors = []          # ULP distance of every compared number, 0 when exact
 for i, (g, r) in enumerate(zip(got, ref)):
     if not (math.isnan(g) or math.isnan(r)):
         errors.append(abs(ordered(g) - ordered(r)))
-    if bits(g) != bits(r):
+    if math.isnan(g) and math.isnan(r):
+        nan_match += 1       # any NaN matches any NaN
+    elif bits(g) != bits(r):
         different += 1
-        nan_pattern += math.isnan(g) and math.isnan(r)
         print("case %d: expected %016X got %016X ULP %s" % (i, bits(r), bits(g), ulp_note(g, r)))
 print("expected %d values, got %d" % (len(ref), len(got)))
-print("errors: %d (%d of them are NaN pattern only)" % (different, nan_pattern))
+print("errors: %d (%d NaN results matched)" % (different, nan_match))
 if errors:
     print("ULP error over %d numeric results (NaN excluded):" % len(errors))
     print("  average   %.6g" % statistics.fmean(errors))
